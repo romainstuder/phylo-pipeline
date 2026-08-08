@@ -41,6 +41,7 @@ brew install miniconda
 
 ```bash
 conda env create -f environment.yml
+conda init
 conda activate phylo_pipeline
 ```
 
