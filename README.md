@@ -41,9 +41,10 @@ brew install miniconda
 
 ```bash
 conda env create -f environment.yml
-conda init
 conda activate phylo_pipeline
 ```
+
+> If this is your first time using conda, run `conda init` once beforehand (then open a new terminal, or `source ~/.zshrc`/`source ~/.bashrc` as above) — otherwise `conda activate` fails with `CondaError: Run 'conda init' before 'conda activate'`, since `conda init` only takes effect in shells started (or reloaded) after it runs.
 
 Or without the environment file:
 ```bash
