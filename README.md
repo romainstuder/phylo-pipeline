@@ -63,7 +63,7 @@ nextflow run main.nf --keyword "COI[Gene] AND Trichoptera[Organism]" --max_seqs 
 
 ### With Conda Profile
 ```bash
-nextflow run main.nf -profile conda --keyword "16S ribosomal RNA[Title] AND Ephemeroptera[Organism]"
+nextflow run main.nf -profile conda --keyword "16S ribosomal RNA[Title] AND Trichoptera[Organism]"
 ```
 
 ## Parameters
@@ -71,7 +71,7 @@ nextflow run main.nf -profile conda --keyword "16S ribosomal RNA[Title] AND Ephe
 | Parameter       | Default                                 | Description                                                                      |
 | --------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
 | `--source`      | `genbank`                               | Sequence source: only `genbank` is currently supported (`bold`/`both` error out) |
-| `--keyword`     | `COI[Gene] AND Ephemeroptera[Organism]` | GenBank search term                                                              |
+| `--keyword`     | `COI[Gene] AND Trichoptera[Organism]`   | GenBank search term                                                              |
 | `--bold_taxon`  | *(empty)*                               | Unused while BOLD support is disabled                                            |
 | `--bold_marker` | *(empty)*                               | Unused while BOLD support is disabled                                            |
 | `--max_seqs`    | `50`                                    | Maximum number of sequences to download                                          |
@@ -96,14 +96,14 @@ results/
 
 ## Examples
 
-### Search for mayfly COI barcodes (default)
+### Search for caddisfly COI barcodes (default)
 ```bash
-nextflow run main.nf --keyword "COI[Gene] AND Ephemeroptera[Organism]" --max_seqs 30
+nextflow run main.nf --keyword "COI[Gene] AND Trichoptera[Organism]" --max_seqs 30
 ```
 
-### Search for 16S rRNA in mayflies
+### Search for 16S rRNA in caddisflies
 ```bash
-nextflow run main.nf --keyword "16S ribosomal RNA[Title] AND Ephemeroptera[Organism]" --max_seqs 50
+nextflow run main.nf --keyword "16S ribosomal RNA[Title] AND Trichoptera[Organism]" --max_seqs 50
 ```
 
 ### Search for a specific genus
@@ -144,7 +144,7 @@ Until an api-key is available, `--source bold` and `--source both` are blocked a
 
 **`--keyword` matches unrelated species or whole genomes (e.g. `MAFFT_ALIGN` runs forever on 10 sequences):**
 - Bare free-text keywords (e.g. `"COI genes"`) search across the *entire* GenBank record description, not just the gene name — this can match totally unrelated organisms (bacteria, fungi, mammals) and non-barcode records (complete mitochondrial genomes up to 100+ kb), which are both biologically meaningless for this pipeline and extremely slow for MAFFT to align alongside short barcode fragments
-- Always scope `--keyword` with NCBI field tags, e.g. `"COI[Gene] AND Ephemeroptera[Organism]"` — this is the pipeline's default and what the examples above use
+- Always scope `--keyword` with NCBI field tags, e.g. `"COI[Gene] AND Trichoptera[Organism]"` — this is the pipeline's default and what the examples above use
 - If a run is already stuck on a bad query, kill the `nextflow run` process (Ctrl-C or `kill`) and rerun with a properly tagged `--keyword`
 
 **`DOWNLOAD_GENBANK` runs for a very long time without failing:**

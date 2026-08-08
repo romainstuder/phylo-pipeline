@@ -5,11 +5,11 @@ nextflow.enable.dsl=2
 /*
  * Pipeline parameters
  */
-params.keyword = "COI[Gene] AND Ephemeroptera[Organism]" // field-tagged: bare free-text terms (e.g. "COI genes") can match unrelated taxa and whole genomes
+params.keyword = "COI[Gene] AND Trichoptera[Organism]" // field-tagged: bare free-text terms (e.g. "COI genes") can match unrelated taxa and whole genomes
 params.max_seqs = 50
 params.outdir = "results"
 params.source = "genbank"   // options: "genbank", "bold", "both"
-params.bold_taxon = ""      // e.g., "Ephemeroptera"
+params.bold_taxon = ""      // e.g., "Trichoptera"
 params.bold_marker = ""     // e.g., "COI-5P"
 
 /*
