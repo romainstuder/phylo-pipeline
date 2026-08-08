@@ -24,6 +24,12 @@ The workflow performs the following steps:
 
 ### Installation
 
+#### Clone the repo
+```bash
+~/Github
+git clone https://github.com/romainstuder/phylo-pipeline.git
+```
+
 #### Option 1: Using Conda (Recommended)
 ```bash
 brew install miniconda
