@@ -26,6 +26,10 @@ The workflow performs the following steps:
 
 #### Option 1: Using Conda (Recommended)
 ```bash
+brew install miniconda
+```
+
+```bash
 conda env create -f environment.yml
 conda activate phylo_pipeline
 ```
