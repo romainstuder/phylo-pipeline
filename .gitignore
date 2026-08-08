@@ -1,0 +1,17 @@
+# Nextflow
+work/
+.nextflow/
+.nextflow.log*
+report-*.html
+timeline-*.html
+
+# Pipeline outputs
+results/
+
+# Environments / IDE
+.venv/
+.idea/
+.claude/
+
+# OS
+.DS_Store

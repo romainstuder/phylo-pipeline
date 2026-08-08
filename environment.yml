@@ -1,0 +1,12 @@
+name: phylo_pipeline
+channels:
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - nextflow>=21.04
+  - entrez-direct
+  - mafft
+  - trimal
+  - raxml
+  - iqtree>=3
