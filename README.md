@@ -1,22 +1,22 @@
 # Phylogenetic Analysis Nextflow Pipeline
 
-A Nextflow workflow for downloading nucleotide sequences from GenBank and/or BOLD, aligning them, and building phylogenetic trees with RAxML and IQ-TREE.
+A Nextflow workflow for downloading nucleotide sequences from GenBank, aligning them, and building phylogenetic trees with RAxML and IQ-TREE.
+
+> **BOLD support is currently disabled.** BOLD's v3 public API has been decommissioned; its replacement requires an api-key that isn't available (see [BOLD support status](#bold-support-status) below). `--source bold` and `--source both` fail immediately with a clear error. `--source genbank` (the default) is unaffected.
 
 ## Pipeline Overview
 
 The workflow performs the following steps:
-1. **Download** - Retrieves nucleotide sequences from GenBank (keyword search) and/or BOLD (taxon + marker search), depending on `--source`
-2. **Merge** - If `--source both`, concatenates the GenBank and BOLD sequences into a single FASTA file
-3. **Align** - Aligns sequences using MAFFT
-4. **Trim** - Trims the alignment using trimAl
-5. **Tree** - Builds phylogenetic trees using **RAxML** and **IQ-TREE** in parallel from the same trimmed alignment
+1. **Download** - Retrieves nucleotide sequences from GenBank via keyword search (`--source genbank`, the only currently supported source)
+2. **Align** - Aligns sequences using MAFFT
+3. **Trim** - Trims the alignment using trimAl
+4. **Tree** - Builds phylogenetic trees using **RAxML** and **IQ-TREE** in parallel from the same trimmed alignment
 
 ## Requirements
 
 ### Software Dependencies
 - Nextflow (>= 21.04)
 - NCBI Entrez Direct utilities (`esearch`, `efetch`) — required for `--source genbank`
-- `curl` and `awk` — required for `--source bold` (queries the BOLD v3 public API)
 - MAFFT
 - trimAl
 - RAxML (`raxmlHPC`)
@@ -61,18 +61,6 @@ nextflow run main.nf
 nextflow run main.nf --keyword "COI[Gene] AND Trichoptera[Organism]" --max_seqs 10
 ```
 
-### Download from BOLD instead of GenBank
-```bash
-nextflow run main.nf --source bold --bold_taxon "Ephemeroptera" --bold_marker "COI-5P"
-```
-
-### Combine GenBank and BOLD sequences
-```bash
-nextflow run main.nf --source both \
-  --keyword "COI[Gene] AND Ephemeroptera[Organism]" \
-  --bold_taxon "Ephemeroptera" --bold_marker "COI-5P"
-```
-
 ### With Conda Profile
 ```bash
 nextflow run main.nf -profile conda --keyword "16S ribosomal RNA[Title] AND Ephemeroptera[Organism]"
@@ -80,23 +68,21 @@ nextflow run main.nf -profile conda --keyword "16S ribosomal RNA[Title] AND Ephe
 
 ## Parameters
 
-| Parameter       | Default                                 | Description                                                                       |
-| --------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
-| `--source`      | `genbank`                               | Sequence source: `genbank`, `bold`, or `both`                                     |
-| `--keyword`     | `COI[Gene] AND Ephemeroptera[Organism]` | GenBank search term (used when `--source` is `genbank` or `both`)                 |
-| `--bold_taxon`  | *(empty)*                               | BOLD taxon name, e.g. `Ephemeroptera` (required when `--source` is `bold`/`both`) |
-| `--bold_marker` | *(empty)*                               | BOLD marker code, e.g. `COI-5P` (required when `--source` is `bold`/`both`)       |
-| `--max_seqs`    | `50`                                    | Maximum number of sequences to download per source                                |
-| `--outdir`      | `results`                               | Output directory                                                                  |
+| Parameter       | Default                                 | Description                                                                      |
+| --------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
+| `--source`      | `genbank`                               | Sequence source: only `genbank` is currently supported (`bold`/`both` error out) |
+| `--keyword`     | `COI[Gene] AND Ephemeroptera[Organism]` | GenBank search term                                                              |
+| `--bold_taxon`  | *(empty)*                               | Unused while BOLD support is disabled                                            |
+| `--bold_marker` | *(empty)*                               | Unused while BOLD support is disabled                                            |
+| `--max_seqs`    | `50`                                    | Maximum number of sequences to download                                          |
+| `--outdir`      | `results`                               | Output directory                                                                 |
 
 ## Output Structure
 
 ```
 results/
 ├── sequences/
-│   ├── genbank_sequences.fasta   # Downloaded from GenBank (--source genbank/both)
-│   ├── bold_sequences.fasta      # Downloaded from BOLD (--source bold/both)
-│   └── sequences.fasta           # Merged GenBank + BOLD sequences (--source both only)
+│   └── genbank_sequences.fasta   # Downloaded from GenBank
 ├── alignment/
 │   └── aligned.fasta             # MAFFT alignment
 ├── trimmed/
@@ -125,19 +111,27 @@ nextflow run main.nf --keyword "16S ribosomal RNA[Title] AND Ephemeroptera[Organ
 nextflow run main.nf --keyword "COI[Gene] AND Baetis[Organism]" --max_seqs 20
 ```
 
-### Mayfly COI barcodes from BOLD
-```bash
-nextflow run main.nf --source bold --bold_taxon "Ephemeroptera" --bold_marker "COI-5P" --max_seqs 100
-```
+## BOLD support status
+
+BOLD's legacy v3 public API (`v3.boldsystems.org/index.php/API_Public/sequence`, used by `modules/local/download_bold/main.nf` and `MERGE_SEQUENCES`) has been decommissioned — it now silently redirects to the BOLD homepage instead of returning FASTA data, regardless of query parameters. BOLD's replacement platform (`portal.boldsystems.org`) uses a different multi-step JSON API:
+
+1. `GET /api/query/parse?query=...` — parse a raw text query into structured terms
+2. `GET /api/query/preprocessor?query=...` — validate/match terms, no api-key needed
+3. `GET /api/summary?query=...` — get record counts per term, no api-key needed
+4. `GET /api/query?query=...&extent=full` — generate a `query_id`, no api-key needed
+5. `POST /api/documents/<query_id>/download` — **requires an `api-key` header** to retrieve actual records (including the `nuc` sequence field)
+
+Steps 1–4 (search/discovery) work without authentication, but step 5 (fetching the actual sequence data) requires an API key from BOLD's Workbench (`bench.boldsystems.org`), which per BOLD's own documentation is only available to users who have uploaded ~10,000 records to BOLD, or by requesting one from `support@boldsystems.org` on a case-by-case basis.
+
+Until an api-key is available, `--source bold` and `--source both` are blocked at the top of `main.nf` with a clear error message rather than being allowed to run and silently produce garbage output. `modules/local/download_bold/main.nf` and `modules/local/merge_sequences/main.nf` are left in place, unmodified, so BOLD support can be re-enabled by implementing the new API flow above once a key is obtained.
 
 ## Notes
 
-- Ensure you have an internet connection for downloading sequences from GenBank and/or BOLD
+- Ensure you have an internet connection for downloading sequences from GenBank
 - RAxML and IQ-TREE run independently and in parallel on the same trimmed alignment — Nextflow schedules them concurrently since neither depends on the other's output
 - RAxML runs `raxmlHPC -f a -m GTRGAMMA -x 12345 -# 100` (rapid bootstrapping, GTR+GAMMA model, 100 bootstrap replicates)
 - IQ-TREE runs `iqtree3 -m MFP -bb 1000` (ModelFinder Plus for automatic model selection, 1000 ultrafast bootstrap replicates)
 - The trimAl step uses the `automated1` heuristic for trimming
-- The BOLD download uses the BOLD v3 public API and truncates to `--max_seqs` sequences client-side with `awk`
 - The GenBank download truncates to `--max_seqs` by piping the UID list through `head` before fetching FASTA content, rather than relying on `efetch -stop` (which is not reliably honored by all edirect versions when piped from `esearch`)
 - Adjust CPU and memory settings per process in `nextflow.config` as needed
 
@@ -153,17 +147,12 @@ nextflow run main.nf --source bold --bold_taxon "Ephemeroptera" --bold_marker "C
 - Always scope `--keyword` with NCBI field tags, e.g. `"COI[Gene] AND Ephemeroptera[Organism]"` — this is the pipeline's default and what the examples above use
 - If a run is already stuck on a bad query, kill the `nextflow run` process (Ctrl-C or `kill`) and rerun with a properly tagged `--keyword`
 
-**`DOWNLOAD_GENBANK` / `DOWNLOAD_BOLD` runs for a very long time without failing:**
+**`DOWNLOAD_GENBANK` runs for a very long time without failing:**
 - NCBI's E-utilities occasionally drop connections mid-response (`curl: (56) OpenSSL SSL_read: unexpected eof while reading`), which `edirect` retries automatically — this is transient and on NCBI's end, not the pipeline. If it happens on nearly every request, check whether your `curl` is unusually new/bleeding-edge (this has been observed with `curl` built against very recent OpenSSL 3.x releases); prioritizing your system `curl` on `PATH` ahead of a conda-installed one is a practical workaround
-- Both download processes have a 15-minute wall-clock limit and retry up to 3 times (`nextflow.config`); if a task still fails after retries, check `.nextflow.log` and the failed task's `.command.log` under `work/` for the underlying error
+- The download process has a 15-minute wall-clock limit and retries up to 3 times (`nextflow.config`); if it still fails after retries, check `.nextflow.log` and the failed task's `.command.log` under `work/` for the underlying error
 
-**No sequences found (BOLD):**
-- Verify the taxon name and marker code are valid on BOLD (e.g. `COI-5P`, not `COI`)
-- Try a broader taxon (e.g. a family instead of a genus)
-- Verify internet connection and that the BOLD API is reachable
-
-**`--source both` fails validation:**
-- Both `--bold_taxon` and `--bold_marker` are required whenever `--source` is `bold` or `both`
+**`--source bold` or `--source both` fails immediately:**
+- Expected — see [BOLD support status](#bold-support-status) above. Use `--source genbank`.
 
 **Out of memory errors:**
 - Reduce `--max_seqs` parameter

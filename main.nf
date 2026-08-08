@@ -27,11 +27,11 @@ include { IQTREE_TREE       } from './modules/local/iqtree_tree/main'
  * Workflow definition
  */
 workflow {
-    // Validate BOLD parameters when needed
+    // BOLD support is currently disabled: BOLD's v3 public API has been
+    // decommissioned, and its replacement requires an api-key that isn't
+    // available (see modules/local/download_bold/main.nf and the README).
     if (params.source in ["bold", "both"]) {
-        if (!params.bold_taxon || !params.bold_marker) {
-            error "ERROR: --bold_taxon and --bold_marker are required when --source is '${params.source}'"
-        }
+        error "ERROR: --source '${params.source}' is currently unsupported -- BOLD's v3 API has been decommissioned and its replacement requires an api-key we don't have. Use --source genbank instead. See README.md for details."
     }
 
     // Print pipeline info
