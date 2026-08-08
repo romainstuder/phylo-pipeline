@@ -28,6 +28,7 @@ The workflow performs the following steps:
 ```bash
 ~/Github
 git clone https://github.com/romainstuder/phylo-pipeline.git
+cd phylo-pipeline/
 ```
 
 #### Option 1: Using Conda (Recommended)
