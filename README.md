@@ -15,6 +15,9 @@ The workflow performs the following steps:
 ## Requirements
 
 ### Software Dependencies
+
+(see below for installation with Conda)
+
 - Nextflow (>= 21.04)
 - NCBI Entrez Direct utilities (`esearch`, `efetch`) — required for `--source genbank`
 - MAFFT
