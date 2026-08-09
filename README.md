@@ -80,14 +80,20 @@ nextflow run main.nf -profile conda --keyword "16S ribosomal RNA[Title] AND Tric
 
 ## Parameters
 
-| Parameter       | Default                                 | Description                                                                      |
-| --------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
-| `--source`      | `genbank`                               | Sequence source: only `genbank` is currently supported (`bold`/`both` error out) |
-| `--keyword`     | `COI[Gene] AND Trichoptera[Organism]`   | GenBank search term                                                              |
-| `--bold_taxon`  | *(empty)*                               | Unused while BOLD support is disabled                                            |
-| `--bold_marker` | *(empty)*                               | Unused while BOLD support is disabled                                            |
-| `--max_seqs`    | `50`                                    | Maximum number of sequences to download                                          |
-| `--outdir`      | `results`                               | Output directory                                                                 |
+| Parameter                | Default                               | Description                                                                                             |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--source`               | `genbank`                             | Sequence source: only `genbank` is currently supported (`bold`/`both` error out)                        |
+| `--keyword`              | `COI[Gene] AND Trichoptera[Organism]` | GenBank search term                                                                                     |
+| `--bold_taxon`           | *(empty)*                             | Unused while BOLD support is disabled                                                                   |
+| `--bold_marker`          | *(empty)*                             | Unused while BOLD support is disabled                                                                   |
+| `--max_seqs`             | `50`                                  | Maximum number of sequences to download                                                                 |
+| `--outdir`               | `results`                             | Output directory                                                                                        |
+| `--run_beast`            | `false`                               | Set `true` to run the optional Bayesian (BEAST) branch after trimming                                   |
+| `--beast_xml`            | *(empty)*                             | Path to a BEAUTi-generated BEAST XML referencing the trimmed alignment (required if `--run_beast true`) |
+| `--beast_chains`         | `2`                                   | Number of independent MCMC chains, combined afterwards with LogCombiner                                 |
+| `--beast_burnin`         | `5000000`                             | Generations discarded as burn-in by LogCombiner                                                         |
+| `--jmodeltest_schemes`   | `3`                                   | Number of substitution schemes for jModelTest                                                           |
+| `--jmodeltest_gamma_cat` | `6`                                   | Number of gamma rate categories for jModelTest                                                          |
 
 ## Output Structure
 
@@ -102,6 +108,14 @@ results/
 ├── tree/
 │   ├── RAxML_*                   # RAxML tree files (best tree, bootstraps, bipartitions, ...)
 │   └── iqtree_*                  # IQ-TREE tree files (.treefile, .iqtree report, .log, ...)
+├── beast/                        # Only present when --run_beast true
+│   ├── jmodeltest/
+│   │   └── jmodeltest_results.txt   # Model selection report (informs the --beast_xml model choice)
+│   ├── runs/
+│   │   └── chain<N>_*.log/.trees    # One log + trees file per independent MCMC chain
+│   └── combined/
+│       ├── combined.log/.trees      # LogCombiner output (post burn-in)
+│       └── tracer_summary.txt       # Per-parameter ESS/summary stats (loganalyser, stand-in for Tracer)
 ├── report.html                   # Execution report
 └── timeline.html                 # Pipeline timeline
 ```
@@ -120,8 +134,26 @@ nextflow run main.nf --keyword "16S ribosomal RNA[Title] AND Trichoptera[Organis
 
 ### Search for a specific genus
 ```bash
-nextflow run main.nf --keyword "COI[Gene] AND Baetis[Organism]" --max_seqs 20
+nextflow run main.nf --keyword "COI[Gene] AND Hydropsyche[Organism]" --max_seqs 20
 ```
+
+### Bayesian gene tree with BEAST (optional)
+Build a BEAST XML in BEAUTi from `results/trimmed/trimmed.fasta` (e.g. for a Hydropsychidae COI alignment, using the model reported by jModelTest), then run:
+```bash
+nextflow run main.nf --run_beast true --beast_xml hydropsychidae.xml --beast_chains 2 --beast_burnin 5000000
+```
+This runs jModelTest for model selection, `--beast_chains` independent BEAST MCMC chains on `--beast_xml`, combines them with LogCombiner (discarding `--beast_burnin` generations), and reports convergence statistics with `loganalyser` (see [Bayesian Gene Tree](#bayesian-gene-tree-beast---optional) below).
+
+## Bayesian Gene Tree (BEAST) — optional
+
+Set `--run_beast true` to add a Bayesian branch after trimAl, run alongside RAxML/IQ-TREE rather than instead of them:
+
+1. **`JMODELTEST_MODEL`** — runs jModelTest on the trimmed alignment (`--jmodeltest_schemes` substitution schemes, `--jmodeltest_gamma_cat` gamma categories, AICc selection) and writes a model report to `results/beast/jmodeltest/jmodeltest_results.txt`. This is informational only — jModelTest doesn't produce a BEAST XML itself, so use its recommended model when building the XML below.
+2. **`BEAST_TREE`** — runs `--beast_chains` independent BEAST MCMC chains against a BEAST XML you supply via `--beast_xml`. **BEAST needs a proper XML input** (taxa, alignment, substitution/clock/tree-prior models, MCMC settings) that in practice is built in BEAUTi, not generated by this pipeline — point `--beast_xml` at a BEAUTi-exported file that already references your trimmed alignment. Each chain's log/trees files are saved under `results/beast/runs/`, prefixed with the chain number.
+3. **`LOGCOMBINER`** — merges the independent chains' logs and trees, discarding the first `--beast_burnin` generations of each as burn-in, into `results/beast/combined/combined.log`/`.trees`.
+4. **`TRACER_CHECK`** — runs `loganalyser` (bundled with BEAST) on the combined log to report per-parameter ESS and summary statistics to `results/beast/combined/tracer_summary.txt`. Tracer itself is a GUI application, so this is a scriptable stand-in for the usual manual convergence check — inspect the ESS values yourself (aim for > 200, as is conventional) rather than treating the pipeline's success/failure as a convergence verdict.
+
+Note this pipeline doesn't run TreeAnnotator — `combined.trees` is the post-burn-in tree sample, not a single summary tree; build a maximum clade credibility tree from it yourself if you need one.
 
 ## BOLD support status
 

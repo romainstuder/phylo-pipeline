@@ -12,6 +12,13 @@ params.source = "genbank"   // options: "genbank", "bold", "both"
 params.bold_taxon = ""      // e.g., "Trichoptera"
 params.bold_marker = ""     // e.g., "COI-5P"
 
+params.run_beast = false          // set true to run the optional Bayesian (BEAST) branch after trimming
+params.beast_xml = ""             // path to a BEAUTi-generated BEAST XML referencing the trimmed alignment (required if run_beast=true)
+params.beast_chains = 2           // number of independent MCMC chains, combined afterwards with LogCombiner
+params.beast_burnin = 5000000     // generations discarded as burn-in by LogCombiner
+params.jmodeltest_schemes = 3     // number of substitution schemes for jModelTest
+params.jmodeltest_gamma_cat = 6   // number of gamma rate categories for jModelTest
+
 /*
  * Include modules
  */
@@ -22,6 +29,10 @@ include { MAFFT_ALIGN       } from './modules/local/mafft_align/main'
 include { TRIMAL_TRIM       } from './modules/local/trimal_trim/main'
 include { RAXML_TREE        } from './modules/local/raxml_tree/main'
 include { IQTREE_TREE       } from './modules/local/iqtree_tree/main'
+include { JMODELTEST_MODEL  } from './modules/local/jmodeltest/main'
+include { BEAST_TREE        } from './modules/local/beast_tree/main'
+include { LOGCOMBINER       } from './modules/local/logcombiner/main'
+include { TRACER_CHECK      } from './modules/local/tracer_check/main'
 
 /*
  * Workflow definition
@@ -78,6 +89,24 @@ workflow {
     // Build trees with RAxML and IQ-TREE in parallel
     RAXML_TREE(TRIMAL_TRIM.out)
     IQTREE_TREE(TRIMAL_TRIM.out)
+
+    // Optional Bayesian branch: model selection, BEAST MCMC, combining
+    // independent chains, and a convergence check -- see README for the
+    // --beast_xml requirement (BEAST needs a BEAUTi-generated XML input).
+    if (params.run_beast) {
+        if (!params.beast_xml) {
+            error "ERROR: --run_beast true requires --beast_xml <path> (a BEAUTi-generated BEAST XML referencing the trimmed alignment). See README.md for details."
+        }
+
+        JMODELTEST_MODEL(TRIMAL_TRIM.out)
+
+        chain_ch     = channel.of(1..params.beast_chains)
+        beast_xml_ch = channel.value(file(params.beast_xml))
+        BEAST_TREE(chain_ch, beast_xml_ch)
+
+        LOGCOMBINER(BEAST_TREE.out.logs.collect(), BEAST_TREE.out.trees.collect())
+        TRACER_CHECK(LOGCOMBINER.out.log)
+    }
 
     workflow.onComplete = {
         log.info """

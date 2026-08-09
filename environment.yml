@@ -10,3 +10,5 @@ dependencies:
   - trimal
   - raxml
   - iqtree>=3
+  - jmodeltest   # only used by the optional --run_beast branch
+  - beast        # only used by the optional --run_beast branch (also provides logcombiner, loganalyser)
