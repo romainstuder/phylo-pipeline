@@ -3,7 +3,7 @@ name = "phylo-pipeline"
 version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.12,<3.13"
-dependencies = ["biopython>=1.81"]
+dependencies = []
 
 [dependency-groups]
 dev = [
@@ -15,18 +15,6 @@ dev = [
     "ruff>=0.15.16",
     "scipy-stubs>=1.17.1",
     "ty>=0.0.46",
-]
-
-[tool.setuptools.packages.find]
-include = ["lib*"]
-exclude = [
-    "outputs*",
-    "tutorials*",
-    "ncbi_data*",
-    "test_outputs*",
-    "scripts*",
-    "software*",
-    "build*",
 ]
 
 [tool.ruff]
