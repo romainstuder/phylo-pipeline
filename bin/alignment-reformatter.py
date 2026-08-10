@@ -58,15 +58,20 @@ def parse_arguments():
     parser.add_argument("output_fasta", help="Output FASTA file for reformatted alignment")
     parser.add_argument(
         "change_letter_case",
+        nargs="?",
+        default="none",
         choices=["upper", "lower", "none"],
-        help="Change case for nucleotides / amino acids",
+        help="Change case for nucleotides / amino acids (default: none)",
     )
     parser.add_argument(
         "replace_gaps",
+        nargs="?",
+        default="none",
         choices=["left", "right", "both", "all", "none"],
         help="Replace gaps '-' with N or X, depending on the type: "
         "'left'/'right' replace only leading/trailing gaps, 'both' replaces "
-        "both ends, 'all' replaces every gap, 'none' leaves gaps untouched",
+        "both ends, 'all' replaces every gap, 'none' leaves gaps untouched "
+        "(default: none)",
     )
     return parser.parse_args()
 
