@@ -10,3 +10,4 @@ dependencies:
   - trimal
   - raxml
   - iqtree>=3
+  - uv

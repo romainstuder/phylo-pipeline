@@ -19,6 +19,7 @@ include { DOWNLOAD_GENBANK  } from './modules/local/download_genbank/main'
 include { DOWNLOAD_BOLD     } from './modules/local/download_bold/main'
 include { MERGE_SEQUENCES   } from './modules/local/merge_sequences/main'
 include { MAFFT_ALIGN       } from './modules/local/mafft_align/main'
+include { REFORMAT_ALIGN    } from './modules/local/reformat_align/main'
 include { TRIMAL_TRIM       } from './modules/local/trimal_trim/main'
 include { RAXML_TREE        } from './modules/local/raxml_tree/main'
 include { IQTREE_TREE       } from './modules/local/iqtree_tree/main'
@@ -73,7 +74,8 @@ workflow {
 
     // Execute the rest of the pipeline
     MAFFT_ALIGN(sequences_ch)
-    TRIMAL_TRIM(MAFFT_ALIGN.out)
+    REFORMAT_ALIGN(MAFFT_ALIGN.out)
+    TRIMAL_TRIM(REFORMAT_ALIGN.out)
 
     // Build trees with RAxML and IQ-TREE in parallel
     RAXML_TREE(TRIMAL_TRIM.out)

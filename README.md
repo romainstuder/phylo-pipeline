@@ -9,8 +9,9 @@ A Nextflow workflow for downloading nucleotide sequences from GenBank, aligning 
 The workflow performs the following steps:
 1. **Download** - Retrieves nucleotide sequences from GenBank via keyword search (`--source genbank`, the only currently supported source)
 2. **Align** - Aligns sequences using MAFFT
-3. **Trim** - Trims the alignment using trimAl
-4. **Tree** - Builds phylogenetic trees using **RAxML** and **IQ-TREE** in parallel from the same trimmed alignment
+3. **Reformat** - Uppercases letters and replaces leading/trailing gap characters (`bin/alignment-reformatter.py`, a self-contained `uv` script — see [Requirements](#requirements))
+4. **Trim** - Trims the alignment using trimAl
+5. **Tree** - Builds phylogenetic trees using **RAxML** and **IQ-TREE** in parallel from the same trimmed alignment
 
 ## Requirements
 
@@ -21,6 +22,7 @@ The workflow performs the following steps:
 - Nextflow (>= 21.04)
 - NCBI Entrez Direct utilities (`esearch`, `efetch`) — required for `--source genbank`
 - MAFFT
+- [uv](https://docs.astral.sh/uv/) — `bin/alignment-reformatter.py` is a `uv` inline script (`#!/usr/bin/env -S uv run --script`, PEP 723 dependency block); `uv` resolves and caches its own isolated environment with Biopython on first run, so no separate Python/Biopython setup is needed
 - trimAl
 - RAxML (`raxmlHPC`)
 - IQ-TREE >= 3 (`iqtree3`)
@@ -48,18 +50,18 @@ conda activate phylo_pipeline
 
 Or without the environment file:
 ```bash
-conda create -n phylo -c bioconda -c conda-forge nextflow entrez-direct mafft trimal raxml "iqtree>=3"
+conda create -n phylo -c bioconda -c conda-forge nextflow entrez-direct mafft trimal raxml "iqtree>=3" uv
 conda activate phylo
 ```
 
 #### Option 2: Manual Installation
-Install each tool individually following their respective documentation, then run with `-profile standard` (default).
+Install each tool individually following their respective documentation, then run with `-profile standard` (default). Make sure `uv` is installed and on `PATH` (see [uv's installation docs](https://docs.astral.sh/uv/getting-started/installation/)).
 
 #### Option 3: Docker
 ```bash
 nextflow run main.nf -profile docker
 ```
-Requires a container image providing all of the above tools; update the `process.container` value in `nextflow.config` to point at one.
+Requires a container image providing all of the above tools, including `uv`; update the `process.container` value in `nextflow.config` to point at one.
 
 ## Usage
 
@@ -96,7 +98,8 @@ results/
 ├── sequences/
 │   └── genbank_sequences.fasta   # Downloaded from GenBank
 ├── alignment/
-│   └── aligned.fasta             # MAFFT alignment
+│   ├── aligned.fasta              # MAFFT alignment
+│   └── aligned_reformatted.fasta  # Case-normalized, gap-replaced alignment (input to trimAl)
 ├── trimmed/
 │   └── trimmed.fasta             # Trimmed alignment
 ├── tree/
