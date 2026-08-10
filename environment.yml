@@ -10,4 +10,4 @@ dependencies:
   - trimal
   - raxml
   - iqtree>=3
-  - biopython
+  - uv

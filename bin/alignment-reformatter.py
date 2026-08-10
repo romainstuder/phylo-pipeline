@@ -1,4 +1,7 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["biopython"]
+# ///
 
 """Reformat an alignment: change letter case and/or replace gap characters."""
 
