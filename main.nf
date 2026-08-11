@@ -19,6 +19,7 @@ include { DOWNLOAD_GENBANK  } from './modules/local/download_genbank/main'
 include { DOWNLOAD_BOLD     } from './modules/local/download_bold/main'
 include { MERGE_SEQUENCES   } from './modules/local/merge_sequences/main'
 include { MAFFT_ALIGN       } from './modules/local/mafft_align/main'
+include { REMOVE_PRIMERS       } from './modules/local/remove_primers/main'
 include { TRIMAL_TRIM       } from './modules/local/trimal_trim/main'
 include { RAXML_TREE        } from './modules/local/raxml_tree/main'
 include { IQTREE_TREE       } from './modules/local/iqtree_tree/main'
@@ -31,7 +32,8 @@ workflow {
     // decommissioned, and its replacement requires an api-key that isn't
     // available (see modules/local/download_bold/main.nf and the README).
     if (params.source in ["bold", "both"]) {
-        error "ERROR: --source '${params.source}' is currently unsupported -- BOLD's v3 API has been decommissioned and its replacement requires an api-key we don't have. Use --source genbank instead. See README.md for details."
+        error "ERROR: --source '${params.source}' is currently unsupported -- BOLD's v3 API has been decommissioned and
+        its replacement requires an api-key we don't have. Use --source genbank instead. See README.md for details."
     }
 
     // Print pipeline info
@@ -73,11 +75,12 @@ workflow {
 
     // Execute the rest of the pipeline
     MAFFT_ALIGN(sequences_ch)
-    TRIMAL_TRIM(MAFFT_ALIGN.out)
+    // TRIMAL_TRIM(MAFFT_ALIGN.out)
+    REMOVE_PRIMERS(MAFFT_ALIGN.out)
 
     // Build trees with RAxML and IQ-TREE in parallel
-    RAXML_TREE(TRIMAL_TRIM.out)
-    IQTREE_TREE(TRIMAL_TRIM.out)
+    RAXML_TREE(REMOVE_PRIMERS.out.fasta)
+    IQTREE_TREE(REMOVE_PRIMERS.out.fasta)
 
     workflow.onComplete = {
         log.info """
