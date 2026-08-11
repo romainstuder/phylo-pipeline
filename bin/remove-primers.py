@@ -1,6 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["biopython"]
+# ///
+
 """
-folmer_locate.py — locate degenerate primer binding sites in a gapped multiple
+remove-primers.py — locate degenerate primer binding sites in a gapped multiple
 sequence alignment and report the alignment coordinates of the inner region
 (the amplicon interior, excluding the primer-binding sites themselves).
 
@@ -60,6 +64,14 @@ PRIMERS = {
     "jgHCO2198":  ("R", "TAIACYTCIGGRTGICCRAARAAYCA"),
     "mlCOIintF":  ("F", "GGWACWGGWTGAACWGTWTAYCCYCC"),
 }
+
+#TODO: Use partial match instead of fixed reduced sized
+PRIMERS = {
+    # name          orientation  sequence (5'->3')
+    "dgLCO1490": ("F", "AGAYATYGG"),
+    "dgHCO2198": ("R", "TGACCAAARAAYCA"),
+}
+
 
 DEFAULT_FWD = "dgLCO1490"
 DEFAULT_REV = "dgHCO2198"
@@ -132,13 +144,16 @@ def find_sites(template: str, primer: str, max_mm: int, lo: int = 0):
 
 
 def best_hit(hits, prefer: str):
-    """Pick the best hit: fewest mismatches, breaking ties by position.
-    `prefer` is 'left' (5'-most, for forward primers) or 'right'."""
+    """Pick the most permissive hit within the mismatch budget: the first
+    (5'-most) occurrence for forward primers, or the last (3'-most)
+    occurrence for reverse primers — trimming as little as possible.
+    `prefer` is 'left' (for forward primers) or 'right' (for reverse)."""
     if not hits:
         return None
-    fewest = min(mm for _, mm in hits)
-    tied = [pos for pos, mm in hits if mm == fewest]
-    return ((min(tied) if prefer == "left" else max(tied)), fewest, len(tied))
+    positions = [pos for pos, _ in hits]
+    chosen = min(positions) if prefer == "left" else max(positions)
+    mm = next(m for pos, m in hits if pos == chosen)
+    return (chosen, mm, len(hits))
 
 
 # --------------------------------------------------------------------------- #
@@ -152,6 +167,7 @@ def analyse(alignment, fwd_seq, rev_seq, max_mm_f, max_mm_r):
 
     for record in alignment:
         ungapped, index_map = degap(str(record.seq))
+        seq_len = len(ungapped)
         row = {
             "id": record.id,
             "status": "ok",
@@ -163,32 +179,50 @@ def analyse(alignment, fwd_seq, rev_seq, max_mm_f, max_mm_r):
         }
 
         f = best_hit(find_sites(ungapped, fwd_seq, max_mm_f), "left")
-        if f is None:
-            row["status"] = "forward_not_found"
-            results.append(row)
-            continue
-        f_pos, f_mm, f_ties = f
-        f_end = f_pos + len(fwd_seq) - 1
-        row["fwd_start"] = index_map[f_pos] + 1
-        row["fwd_end"] = index_map[f_end] + 1
-        row["fwd_mm"], row["fwd_ties"] = f_mm, f_ties
-        row["fwd_res"] = (f_pos + 1, f_end + 1)
+        f_end = None
+        if f is not None:
+            f_pos, f_mm, f_ties = f
+            f_end = f_pos + len(fwd_seq) - 1
+            row["fwd_start"] = index_map[f_pos] + 1
+            row["fwd_end"] = index_map[f_end] + 1
+            row["fwd_mm"], row["fwd_ties"] = f_mm, f_ties
+            row["fwd_res"] = (f_pos + 1, f_end + 1)
 
-        # The reverse site must lie downstream of the forward site.
-        r = best_hit(find_sites(ungapped, rev_search, max_mm_r, lo=f_end + 1),
+        # The reverse site must lie downstream of the forward site, if found.
+        r = best_hit(find_sites(ungapped, rev_search, max_mm_r,
+                                lo=f_end + 1 if f_end is not None else 0),
                      "right")
-        if r is None:
-            row["status"] = "reverse_not_found"
-            results.append(row)
-            continue
-        r_pos, r_mm, r_ties = r
-        r_end = r_pos + len(rev_search) - 1
-        row["rev_start"] = index_map[r_pos] + 1
-        row["rev_end"] = index_map[r_end] + 1
-        row["rev_mm"], row["rev_ties"] = r_mm, r_ties
-        row["rev_res"] = (r_pos + 1, r_end + 1)
+        r_pos = None
+        if r is not None:
+            r_pos, r_mm, r_ties = r
+            r_end = r_pos + len(rev_search) - 1
+            row["rev_start"] = index_map[r_pos] + 1
+            row["rev_end"] = index_map[r_end] + 1
+            row["rev_mm"], row["rev_ties"] = r_mm, r_ties
+            row["rev_res"] = (r_pos + 1, r_end + 1)
 
-        if r_pos <= f_end + 1:
+        if f_end is None and r_pos is None:
+            row["status"] = "forward_not_found"
+        elif f_end is None:
+            # Forward primer missing: inner region runs from the start of
+            # this sequence (not the alignment, which may start earlier due
+            # to other, longer sequences) up to just before the reverse
+            # primer.
+            row["status"] = "forward_not_found"
+            row["inner_start"] = index_map[0] + 1
+            row["inner_end"] = row["rev_start"] - 1
+            row["inner_len"] = r_pos
+            row["inner_res"] = (1, r_pos)
+        elif r_pos is None:
+            # Reverse primer missing: inner region runs from just after the
+            # forward primer to the end of this sequence (not the alignment,
+            # which may extend further due to other, longer sequences).
+            row["status"] = "reverse_not_found"
+            row["inner_start"] = row["fwd_end"] + 1
+            row["inner_end"] = index_map[-1] + 1
+            row["inner_len"] = max(0, seq_len - f_end - 1)
+            row["inner_res"] = (f_end + 2, seq_len)
+        elif r_pos <= f_end + 1:
             row["status"] = "primers_overlap"
         else:
             row["inner_start"] = index_map[f_end + 1] + 1
@@ -202,13 +236,17 @@ def analyse(alignment, fwd_seq, rev_seq, max_mm_f, max_mm_r):
 
 
 def consensus_span(results, key_start, key_end):
-    """Modal alignment start/end columns across all successful rows."""
+    """Liberal alignment start/end columns across all successful rows: the
+    earliest inner-region start (cutting only what precedes the first
+    forward-primer match) and the latest inner-region end (cutting only what
+    follows the last reverse-primer match), so the trim keeps as much of
+    every sequence as possible."""
     starts = [r[key_start] for r in results if r[key_start] is not None]
     ends = [r[key_end] for r in results if r[key_end] is not None]
     if not starts or not ends:
         return None
-    s_mode, s_n = Counter(starts).most_common(1)[0]
-    e_mode, e_n = Counter(ends).most_common(1)[0]
+    s_mode, s_n = min(starts), starts.count(min(starts))
+    e_mode, e_n = max(ends), ends.count(max(ends))
     return {
         "start": s_mode, "end": e_mode,
         "start_agree": s_n, "end_agree": e_n, "n": len(starts),
@@ -257,7 +295,7 @@ FEATURE_COLOURS = {"forward": "e41a1c",     # red
                    "reverse": "377eb8",     # blue
                    "inner":   "d9d9d9"}     # pale grey
 
-GROUP_COLOURS = {"forward": "ffb3b3", "reverse": "b3ccff", "inner": "fff2b3"}
+GROUP_COLOURS = {"inner": "fff2b3"}
 
 ID_SUFFIX = re.compile(r"/\d+-\d+$")
 
@@ -327,9 +365,8 @@ def write_jalview_annotation(results, alignment, fwd_name, rev_name, path):
 
     Unlike the features file this works in alignment column coordinates, so it
     uses the consensus (modal) span across sequences. It writes a NO_GRAPH
-    label row marking the primer columns, plus SEQUENCE_GROUP definitions that
-    shade the forward site, reverse site and inner region across every
-    sequence.
+    label row marking the primer columns, plus a SEQUENCE_GROUP definition
+    that shades the inner region (amplicon interior) across every sequence.
     """
     length = alignment.get_alignment_length()
     fwd = consensus_span(results, "fwd_start", "fwd_end")
@@ -361,17 +398,9 @@ def write_jalview_annotation(results, alignment, fwd_name, rev_name, path):
                       "showalllabs=true\tscaletofit=true\n")
 
         groups = []
-        if fwd:
-            groups.append(("Fwd_" + fwd_name.replace("-", "_"),
-                           fwd["start"], fwd["end"], "forward",
-                           f"{fwd_name} binding site"))
         if inner:
             groups.append(("Inner_region", inner["start"], inner["end"],
                            "inner", "Amplicon interior, primers excluded"))
-        if rev:
-            groups.append(("Rev_" + rev_name.replace("-", "_"),
-                           rev["start"], rev["end"], "reverse",
-                           f"{rev_name} binding site, reverse complement"))
 
         for gname, gstart, gend, key, desc in groups:
             # '*' selects every sequence in the alignment.
@@ -446,6 +475,10 @@ def main(argv=None):
                    help="mismatches allowed per primer (default 4)")
     p.add_argument("--max-mismatch-rev", type=int, default=None,
                    help="override mismatch budget for the reverse primer")
+    p.add_argument("-x", "--tail", type=int, default=None, metavar="N",
+                   help="search using only the last N nucleotides (3' end) "
+                        "of each primer, taken before the reverse primer is "
+                        "reverse-complemented")
     p.add_argument("--in-format", default="fasta",
                    help="input alignment format (any Bio.AlignIO format; "
                         "default fasta)")
@@ -478,6 +511,10 @@ def main(argv=None):
     rev_name, rev_seq = resolve_primer(args.reverse, "R")
     mm_r = args.max_mismatch if args.max_mismatch_rev is None else args.max_mismatch_rev
 
+    if args.tail:
+        fwd_seq = fwd_seq[-args.tail:]
+        rev_seq = rev_seq[-args.tail:]
+
     # AlignIO enforces equal sequence lengths and raises if the input is
     # not actually aligned.
     handle = sys.stdin if args.alignment == "-" else args.alignment
@@ -509,12 +546,17 @@ def main(argv=None):
 
     if args.write_inner:
         if span is None:
-            sys.exit("error: cannot write inner region — no consensus span")
-        write_slice(alignment, span["start"], span["end"],
-                    args.write_inner, args.out_format)
-        sys.stderr.write(f"wrote {args.write_inner} "
-                         f"(columns {span['start']}-{span['end']}, "
-                         f"{args.out_format})\n")
+            write_slice(alignment, 1, alignment.get_alignment_length(),
+                        args.write_inner, args.out_format)
+            sys.stderr.write(f"wrote {args.write_inner} "
+                             "(no primers located — untrimmed alignment, "
+                             f"{args.out_format})\n")
+        else:
+            write_slice(alignment, span["start"], span["end"],
+                        args.write_inner, args.out_format)
+            sys.stderr.write(f"wrote {args.write_inner} "
+                             f"(columns {span['start']}-{span['end']}, "
+                             f"{args.out_format})\n")
 
     return 0
 

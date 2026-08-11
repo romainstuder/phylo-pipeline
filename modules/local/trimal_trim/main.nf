@@ -5,10 +5,11 @@ process TRIMAL_TRIM {
     path alignment
 
     output:
-    path "trimmed.fasta"
+    path "trimmed.fasta", emit: fasta
+    path "trimmed.html", emit: html
 
     script:
     """
-    trimal -in ${alignment} -out trimmed.fasta -automated1
+    trimal -in ${alignment} -out trimmed.fasta -htmlout trimmed.html -automated1
     """
 }
